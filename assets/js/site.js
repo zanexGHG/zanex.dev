@@ -222,6 +222,65 @@ async function gh(key, url, accept) {
     return data;
 }
 
+const REPO_CACHE = './assets/cache/';
+let repoCache = null;
+
+function cachedRepo(repo) {
+    repoCache ??= fetch(REPO_CACHE + 'repos.json')
+        .then((res) => res.ok ? res.json() : {})
+        .then((json) => json.repos || {})
+        .catch(() => ({}));
+
+    return repoCache.then((repos) => repos[repo] || null);
+}
+
+async function repoInfo(repo) {
+    const hit = await cachedRepo(repo);
+    if (hit) {
+        return {description: hit.description, languages: hit.languages, private: Boolean(hit.private)};
+    }
+
+    const [meta, languages] = await Promise.all([
+        gh(repo, `https://api.github.com/repos/${repo}`),
+        gh(repo + ':langs', `https://api.github.com/repos/${repo}/languages`)
+    ]);
+
+    return {description: meta.description, languages, private: false};
+}
+
+async function repoReadme(repo) {
+    const raw = `https://raw.githubusercontent.com/${repo}/HEAD/`;
+    const hit = await cachedRepo(repo);
+    if (!hit) {
+        return {
+            md: await gh(repo + ':readme', `https://api.github.com/repos/${repo}/readme`, 'application/vnd.github.raw'),
+            base: raw
+        };
+    }
+
+    if (!hit.readme) {
+        throw new Error(`${repo} has no readme`);
+    }
+
+    const res = await fetch(REPO_CACHE + hit.readme);
+    if (!res.ok) {
+        throw new Error(`readme ${res.status} for ${repo}`);
+    }
+
+    return {md: await res.text(), base: hit.private ? new URL(REPO_CACHE, location.href).href : raw};
+}
+
+function projectUrl(cfg) {
+    return cfg.url || `https://github.com/${cfg.repo}`;
+}
+
+function unlink(title) {
+    title.removeAttribute('href');
+    title.removeAttribute('target');
+    title.removeAttribute('rel');
+    title.querySelector('.ext')?.remove();
+}
+
 const SAFE_SCHEME = /^https?:\/\//i;
 function resolveUrl(src, base) {
     try {
@@ -522,7 +581,7 @@ function projectCard(cfg) {
     const name = cfg.repo.split('/')[1];
     const card = el('article', 'project');
 
-    const letter = () => el('div', 'project-logo project-logo-letter', name[0].toUpperCase());
+    const letter = () => el('div', 'project-logo project-logo-letter', cfg.glyph || name[0].toUpperCase());
     let logo;
 
     if (cfg.logo) {
@@ -536,7 +595,7 @@ function projectCard(cfg) {
     }
 
     const title = el('a', 'project-name');
-    title.href = `https://github.com/${cfg.repo}`;
+    title.href = projectUrl(cfg);
     title.target = '_blank';
     title.rel = 'noreferrer noopener';
     title.append(el('span', 'project-title-text', cfg.name || name), icon(ICONS.arrowUpRight, 'ext'));
@@ -550,7 +609,7 @@ function projectCard(cfg) {
 
     if (cfg.readme === false) {
         card.append(head);
-        return {card, desc, meta};
+        return {card, title, desc, meta};
     }
 
     const toggle = el('button', 'project-expand');
@@ -576,24 +635,24 @@ function projectCard(cfg) {
         inner.append(el('p', 'readme-status', 'loading readme…'));
 
         try {
-            const md = await gh(
-                cfg.repo + ':readme',
-                `https://api.github.com/repos/${cfg.repo}/readme`,
-                'application/vnd.github.raw'
-            );
+            const {md, base} = await repoReadme(cfg.repo);
 
             inner.textContent = '';
-            inner.appendChild(renderMarkdown(md, `https://raw.githubusercontent.com/${cfg.repo}/HEAD/`));
+            inner.appendChild(renderMarkdown(md, base));
         } catch {
             inner.textContent = '';
 
-            const miss = el('p', 'readme-status', 'could not load the readme — ');
-            const a = el('a', null, 'read it on github ↗');
-            a.href = `https://github.com/${cfg.repo}#readme`;
-            a.target = '_blank';
-            a.rel = 'noreferrer noopener';
+            const hidden = card.classList.contains('is-private') && !cfg.url;
+            const miss = el('p', 'readme-status', hidden ? 'could not load the readme.' : 'could not load the readme - ');
 
-            miss.appendChild(a);
+            if (!hidden) {
+                const a = el('a', null, cfg.url ? 'visit the project ↗' : 'read it on github ↗');
+                a.href = cfg.url || `https://github.com/${cfg.repo}#readme`;
+                a.target = '_blank';
+                a.rel = 'noreferrer noopener';
+                miss.appendChild(a);
+            }
+
             inner.appendChild(miss);
         }
     }
@@ -611,7 +670,7 @@ function projectCard(cfg) {
 
     card.open = setOpen;
     card.addEventListener('click', (e) => {
-        if (e.target.closest('a')) {
+        if (e.target.closest('a[href]')) {
             return;
         }
 
@@ -628,18 +687,21 @@ function projectCard(cfg) {
         }
     });
 
-    return {card, desc, meta};
+    return {card, title, desc, meta};
 }
 
 async function hydrate(cfg, parts) {
     try {
-        const [repo, langs] = await Promise.all([
-            gh(cfg.repo, `https://api.github.com/repos/${cfg.repo}`),
-            gh(cfg.repo + ':langs', `https://api.github.com/repos/${cfg.repo}/languages`)
-        ]);
+        const repo = await repoInfo(cfg.repo);
+        if (repo.private) {
+            parts.card.classList.add('is-private');
+            if (!cfg.url) {
+                unlink(parts.title);
+            }
+        }
 
         parts.desc.textContent = cfg.description || repo.description || 'no description yet.';
-        parts.meta.appendChild(languageRow(langs));
+        parts.meta.appendChild(languageRow(repo.languages));
     } catch {
         parts.desc.textContent = cfg.description || 'github is unreachable right now.';
     } finally {
@@ -811,7 +873,7 @@ function renderFooter() {
     }
 
     const now = new Date().getFullYear();
-    node.textContent = `© ${DOMAIN_SINCE}${now > DOMAIN_SINCE ? '–' + now : ''} zanex.dev`;
+    node.textContent = `© ${DOMAIN_SINCE}${now > DOMAIN_SINCE ? '-' + now : ''} zanex.dev`;
 }
 
 function init() {

@@ -459,6 +459,11 @@ section {
     color: var(--violet)
 }
 
+.project-name:not([href]) {
+    color: var(--ink);
+    cursor: inherit
+}
+
 .project-name .ext {
     width: 13px;
     height: 13px;

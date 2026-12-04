@@ -3,6 +3,16 @@ export const PROJECTS = [
         repo: 'zanexGHG/tripwire',
         logo: './assets/icons/tripwire.webp'
     },
+    {
+        repo: 'zanexGHG/Akari',
+        logo: './assets/icons/akari.webp',
+        url: 'https://akari.zanex.dev',
+        description: 'A GPU UI renderer for Vulkan and OpenGL, built to live inside Minecraft.'
+    },
+    {
+        repo: 'zanexGHG/quire.nvim',
+        glyph: '✦'
+    },
     {repo: 'zanexGHG/AreaResetter'},
     {
         placeholder: true,
