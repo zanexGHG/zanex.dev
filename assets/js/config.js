@@ -71,8 +71,8 @@ export const STACK = [
 export const DOMAIN_SINCE = 2023;
 export const LINKS = [
     [
-        {label: 'YouTube', href: 'https://www.youtube.com/@zanexGHG', icon: './assets/icons/sites/youtube.png'},
-        {label: 'Reddit', href: 'https://www.reddit.com/user/zanexGHG/', icon: './assets/icons/sites/reddit.png'},
+        {label: 'YouTube', href: 'https://youtube.com/@zanexGHG', icon: './assets/icons/sites/youtube.png'},
+        {label: 'Reddit', href: 'https://reddit.com/user/zanexdev/', icon: './assets/icons/sites/reddit.png'},
         {label: 'Buy Me a Coffee', href: 'https://buymeacoffee.com/zanexghg', icon: './assets/icons/sites/buymeacoffee.webp'}
     ],
     [
